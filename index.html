@@ -79,11 +79,13 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 .share{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
 .qr{background:#fff;border-radius:12px;padding:8px;line-height:0}.qr img{width:148px;height:148px;image-rendering:pixelated}
 .link{word-break:break-all;font-size:14px;color:var(--mute)}
+.steps{margin:6px 0 10px;padding-left:22px;font-size:17px}.steps li{margin:4px 0}
+.tiles{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.tile{background:#fff;color:var(--tink);border-radius:12px;padding:10px 18px;font:400 22px/1.1 "Lilita One",sans-serif;box-shadow:0 4px 0 rgba(0,0,0,.25)}.tile.me{background:var(--gold)}
 .hero{max-width:720px;margin:6vh auto 0;text-align:center}.hero .big{margin-bottom:12px}
 .join{display:flex;gap:10px;max-width:420px;margin:12px auto 0}.join input{text-transform:uppercase;letter-spacing:.15em;font-weight:800;text-align:center}
 @media(max-width:520px){.share{grid-template-columns:1fr}.qr{justify-self:start}}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -223,8 +225,8 @@ const ssGet=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}};
 let pid=ssGet('jb.pid');/* per tab, survives reloads */
 if(!pid){pid='p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);try{sessionStorage.setItem('jb.pid',pid)}catch(e){}}
 const me={name:lsGet('jb.name',''),card:lsGet('jb.card.'+pid,[]),joined:lsGet('jb.joined.'+pid,false),claimT:lsGet('jb.claimT.'+pid,0)};
-const PREFIX='julebingo-dk-v1-',ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-let mode='landing',code='',peer=null,conn=null,conns=new Map(),localP=null,myP={};
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let mode='landing',code='',clients=[],pres=new Map(),localP=null,myP={},editing=false,seq=0,lastSeq=-1,wd=0;
 let S=null,loaded=false,isHost=false,view='player',waiting=[],roomOk=false;
 
 const split=t=>{const i=t.indexOf(' – ');return i>0?[t.slice(0,i),t.slice(i+3)]:[t,'']};
@@ -236,7 +238,7 @@ const players=()=>S?.players&&typeof S.players==='object'?S.players:{};
 
 /* ---------- writes (host only) ---------- */
 function save(next){S=next;lsSet('jb.host.'+code,S);broadcast();render()}
-function broadcast(){for(const c of conns.keys())if(c.open)try{c.send({type:'state',S})}catch(e){}}
+function broadcast(){seq=Math.max(Date.now(),seq+1);pub(TOP+code+'/state',{seq,S},true)}
 const clone=()=>JSON.parse(JSON.stringify(S));
 
 /* ---------- host: accept players and claims from presence ---------- */
@@ -245,7 +247,7 @@ function hostSync(){
   const next=clone(),set=new Set(next.songs),called=new Set(next.called||[]);
   next.players=next.players||{};next.kicked=next.kicked||{};next.winners=next.winners||[];
   const w=[];
-  for(const pr of [...conns.values(),localP]){
+  for(const pr of [...pres.values(),localP]){
     if(!pr||typeof pr!=='object')continue;
     if(typeof pr.pid!=='string'||pr.pid.length>40||next.kicked[pr.pid])continue;
     const id=pr.pid,name=String(pr.name||'').trim().slice(0,30);
@@ -274,7 +276,7 @@ function pushPresence(extra){
   const base=me.joined?{pid,name:me.name.trim().slice(0,30),card:me.card.slice(),join:true}:{pid,join:null,claim:null};
   myP=Object.assign({},myP,base,extra||{});
   if(isHost){localP=myP;hostSync();return}
-  if(conn&&conn.open)try{conn.send({type:'p',data:myP})}catch(e){}
+  pub(TOP+code+'/p/'+pid,myP,true);
 }
 
 /* ---------- render ---------- */
@@ -305,23 +307,27 @@ function renderPlayer(){
   else if(!S)h='<p class="big">Værten har ikke oprettet spillet endnu.</p><p class="muted">Siden opdaterer af sig selv, når det sker.</p>';
   else if(kicked)h='<div class="banner bad">Værten har fjernet dig fra spillet.</div>';
   else if(inLobby){
-    const cnt=Object.keys(players()).length;
-    h=pl?'<div class="banner win">Du er med! Vent på at værten starter spillet. Du kan stadig skifte sange.</div>'
-      :me.joined?(cnt>=S.max?'<div class="banner bad">Spillet er fuldt ('+cnt+' af '+esc(S.max)+'). Værten kan give plads.</div>':'<div class="banner">Venter på at værten godkender din tilmelding…</div>')
-      :'<p class="big">Lav din plade og tilmeld dig</p><p class="muted">'+cnt+' af '+esc(S.max)+' pladser er taget.</p>';
+    const all=Object.entries(players()),cnt=all.length;
+    if(!me.joined)h='<p class="big">Lav din bingoplade</p><ol class="steps"><li>Skriv dit navn</li><li>Fyld pladen med 15 julesange: vælg selv eller tryk “Bland tilfældigt”</li><li>Tryk “Gå til lobbyen”</li></ol><p class="muted">'+cnt+' af '+esc(S.max)+' pladser er taget.</p>';
+    else if(editing)h='<div class="banner">Du er stadig i lobbyen. Ret din plade og tryk “Gem og tilbage til lobbyen”.</div>';
+    else{
+      h='<p class="big">Du er i lobbyen!</p><p class="muted">Vi venter på, at værten starter spillet. '+cnt+' af '+esc(S.max)+' er klar.</p>';
+      if(!pl)h+=cnt>=S.max?'<div class="banner bad">Lobbyen er fuld. Værten kan give plads.</div>':'<div class="banner">Lukker dig ind…</div>';
+      h+='<div class="tiles">'+all.map(([id,x])=>'<span class="tile'+(id===pid?' me':'')+'">'+esc(x.name)+'</span>').join('')+'</div>';
+    }
   }else if(st==='playing'){
-    h=pl?'<div class="row" style="justify-content:space-between"><p class="big" style="margin:0">Vi spiller om: '+esc(LV[S.level]||'')+'</p><div class="levels">'+levelsHtml()+'</div></div>'
+    h=pl?'<div class="row" style="justify-content:space-between"><p class="big" style="margin:0">Vi spiller om: '+esc(LV[S.level]||'')+(S.level===1?' (hvilken som helst)':S.level===2?' (hvilke som helst)':'')+'</p><div class="levels">'+levelsHtml()+'</div></div>'
       :'<div class="banner bad">Spillet er i gang, og du nåede ikke at komme med denne gang.</div>';
   }else if(st==='ended')h='<p class="big">Spillet er slut. Tak for i aften!</p>';
   $('#pHead').innerHTML=h;
   // setup panels
-  const canEdit=loaded&&S&&inLobby&&!kicked;
+  const canEdit=!!(loaded&&S&&inLobby&&!kicked&&(!me.joined||editing));
   $('#pSetup').hidden=!canEdit;$('#pPick').hidden=!canEdit;
   const valid=me.card.length===N&&me.card.every(s=>songs.includes(s));
   if(canEdit){
-    $('#pJoin').textContent=me.joined?'Afmeld mig':'Tilmeld mig';
-    $('#pJoin').disabled=!me.joined&&!(valid&&me.name.trim()&&(roomOk||isHost));
-    $('#pJoinMsg').textContent=!roomOk&&!isHost?'Forbinder til spillet…':me.joined?'':!me.name.trim()?'Skriv dit navn først.':!valid?'Du mangler '+Math.max(0,N-me.card.filter(s=>songs.includes(s)).length)+' sange.':'';
+    $('#pJoin').textContent=me.joined?'Gem og tilbage til lobbyen':'Gå til lobbyen';
+    $('#pJoin').disabled=!(valid&&me.name.trim()&&(roomOk||isHost));
+    $('#pJoinMsg').textContent=!roomOk&&!isHost?'Forbinder til spillet…':!me.name.trim()?'Skriv dit navn først.':!valid?'Du mangler '+Math.max(0,N-me.card.filter(s=>songs.includes(s)).length)+' sange.':'';
     const sel=new Set(me.card);
     $('#chips').innerHTML=songs.map((s,i)=>'<button class="chip" data-i="'+i+'" aria-pressed="'+sel.has(s)+'">'+esc(s)+'</button>').join('');
   }
@@ -334,20 +340,21 @@ function renderPlayer(){
     c+='<div class="brow'+(playing&&done?' done':'')+'" data-l="Række '+(r+1)+'">'+row.map((s,k)=>{
       if(!s)return '<div class="cell empty">Tom</div>';
       const [t,a]=split(s),on=playing&&marks.has(s),heard=playing&&S.reveal&&called.has(s);
-      return '<button class="cell'+(on?' on':'')+(heard?' heard':'')+'" data-s="'+(r*COLS+k)+'"'+(playing?'':' aria-disabled="true"')+(canEdit?' title="Tryk for at fjerne"':'')+'>'+esc(t)+(a?'<small>'+esc(a)+'</small>':'')+'</button>';
+      return '<button class="cell'+(on?' on':'')+(heard?' heard':'')+'" data-s="'+(r*COLS+k)+'"'+(playing?'':' aria-disabled="true"')+(canEdit?' title="Tryk for at fjerne"':(playing?'':''))+'>'+esc(t)+(a?'<small>'+esc(a)+'</small>':'')+'</button>';
     }).join('')+'</div>';
   }
   c+='</div>';
   $('#card').innerHTML=c;
   // actions
   let a='';
+  if(inLobby&&me.joined&&!editing&&!kicked&&S)a+='<div class="row" style="margin-top:14px"><button class="btn gold" id="pEdit">Ret min plade</button><button class="btn ghost" id="pLeave">Forlad lobbyen</button></div>';
   if(playing){
     const myRows=fullRows(myCard,marks),won=(S.winners||[]).some(x=>x.pid===pid&&x.level===S.level);
     const lastWin=(S.winners||[]).filter(x=>x.pid===pid).pop();
     if(lastWin)a+='<div class="banner win" style="margin-top:14px">Bingo godkendt på '+esc(LV[lastWin.level]||'')+'! 🎉</div>';
     if(pl.rejected&&pl.rejected===me.claimT)a+='<div class="banner bad" style="margin-top:14px">Værten kunne ikke godkende din bingo. Ikke alle de markerede sange er spillet endnu.</div>';
     a+='<button class="btn red bingo" id="pBingo"'+(won||myRows<S.level?' disabled':'')+'>BINGO!</button>';
-    a+='<p class="muted small">Tryk på en sang, når du hører den. Knappen virker, når du har '+esc(LV[S.level]||'').toLowerCase()+' fuld.</p>';
+    a+='<p class="muted small">Tryk på en sang, når du hører den. Knappen virker, når du har '+(S.level===1?'én hel række, uanset hvilken':S.level===2?'to hele rækker, uanset hvilke':'hele pladen')+'.</p>';
   }
   $('#pAct').innerHTML=a;
   // info
@@ -417,19 +424,21 @@ document.addEventListener('click',e=>{
     const s=songsOf()[+t.dataset.i];if(s==null)return;
     const i=me.card.indexOf(s);
     if(i>=0)me.card.splice(i,1);else if(me.card.length<N)me.card.push(s);else return;
-    lsSet('jb.card.'+pid,me.card);if(me.joined)pushPresence();render();return;
+    lsSet('jb.card.'+pid,me.card);render();return;
   }
   if(t.id==='pShuffle'){
     const songs=songsOf();me.card=me.card.filter(s=>songs.includes(s));
     if(me.card.length>=N)me.card=[];
     me.card=me.card.concat(shuffle(songs.filter(s=>!me.card.includes(s))).slice(0,N-me.card.length));
-    lsSet('jb.card.'+pid,me.card);if(me.joined)pushPresence();render();return;
+    lsSet('jb.card.'+pid,me.card);render();return;
   }
   if(t.id==='pClear'){me.card=[];lsSet('jb.card.'+pid,me.card);render();return}
-  if(t.id==='pJoin'){me.joined=!me.joined;lsSet('jb.joined.'+pid,me.joined);pushPresence();render();return}
+  if(t.id==='pJoin'){me.joined=true;editing=false;lsSet('jb.joined.'+pid,true);pushPresence();render();scrollTo(0,0);return}
+  if(t.id==='pEdit'){editing=true;render();return}
+  if(t.id==='pLeave'){me.joined=false;editing=false;lsSet('jb.joined.'+pid,false);pushPresence();render();return}
   if(t.classList.contains('cell')&&t.dataset.s!=null){
     const st=S?.status,pl=players()[pid];
-    if(st==='lobby'){const i=+t.dataset.s;me.card.splice(i,1);lsSet('jb.card.'+pid,me.card);if(me.joined)pushPresence();render();return}
+    if(st==='lobby'){if(me.joined&&!editing)return;const i=+t.dataset.s;me.card.splice(i,1);lsSet('jb.card.'+pid,me.card);render();return}
     if(st==='playing'&&pl){
       const s=pl.card[+t.dataset.s],mk='jb.marks.'+pid+'.'+(S.round||1),m=new Set(lsGet(mk,[]));
       m.has(s)?m.delete(s):m.add(s);lsSet(mk,[...m]);render();
@@ -448,7 +457,7 @@ document.addEventListener('click',e=>{
   if(t.id==='hCopy'){const l=joinLink(),inp=$('#hLink'),ok=()=>{$('#hCopyMsg').textContent='Kopieret!'};
     const fb=()=>{inp.focus();inp.select();inp.setSelectionRange(0,l.length);try{document.execCommand('copy')?ok():$('#hCopyMsg').textContent='Linket er markeret. Kopiér det selv.'}catch(e){$('#hCopyMsg').textContent='Linket er markeret. Kopiér det selv.'}};
     navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(l).then(ok,fb):fb();return}
-  if(t.id==='hReset'){if(t.dataset.sure){try{localStorage.removeItem('jb.host.'+code);localStorage.removeItem('jb.hostCode')}catch(e){}peer&&peer.destroy();location.hash='';location.reload();return}t.dataset.sure=1;t.textContent='Er du sikker? Tryk igen for at slette spillet';return}
+  if(t.id==='hReset'){if(t.dataset.sure){try{localStorage.removeItem('jb.host.'+code);localStorage.removeItem('jb.hostCode')}catch(e){}clients.forEach(c=>c.end(true));location.hash='';location.reload();return}t.dataset.sure=1;t.textContent='Er du sikker? Tryk igen for at slette spillet';return}
   if(t.dataset.kick){const n=clone();delete n.players[t.dataset.kick];n.kicked=n.kicked||{};n.kicked[t.dataset.kick]=true;save(n);return}
   if(t.id==='hStart'){const n=clone();n.status='playing';n.level=1;n.called=[];n.winners=[];for(const p of Object.values(n.players)){p.rejected=0}save(n);return}
   if(t.classList.contains('song')){
@@ -464,8 +473,8 @@ $('#hSongs').addEventListener('input',()=>{$('#hSongs').dataset.dirty=1;$('#hSav
 $('#hMax').addEventListener('change',()=>{if(!S)return;const v=Math.max(1,Math.min(100,parseInt($('#hMax').value,10)||1));const n=clone();n.max=v;save(n);hostSync()});
 $('#hReveal').addEventListener('change',()=>{const n=clone();n.reveal=$('#hReveal').checked;save(n)});
 $('#pName').value=me.name;
-$('#pName').addEventListener('input',()=>{me.name=$('#pName').value;lsSet('jb.name',me.name);clearTimeout(window.__nt);window.__nt=setTimeout(()=>{if(me.joined)pushPresence()},500);
-  $('#pJoin').disabled=!me.joined&&!(me.card.length===N&&me.name.trim()&&(roomOk||isHost));$('#pJoinMsg').textContent=me.name.trim()?'':'Skriv dit navn først.'});
+$('#pName').addEventListener('input',()=>{me.name=$('#pName').value;lsSet('jb.name',me.name);clearTimeout(window.__nt);
+  $('#pJoin').disabled=!(me.card.length===N&&me.name.trim()&&(roomOk||isHost));$('#pJoinMsg').textContent=me.name.trim()?'':'Skriv dit navn først.'});
 
 render();
 
@@ -478,56 +487,40 @@ function renderShare(){
   $('#hQr').hidden=!window.qrcode;
 }
 
-/* ---------- network ---------- */
-const NETERR=['network','server-error','socket-error','socket-closed','disconnected'];
-function noPeer(){if(window.Peer)return false;note('Spillet kunne ikke indlæse sin forbindelse. Tjek internettet og genindlæs siden.');return true}
+/* ---------- network: MQTT over secure websockets, two public brokers for redundancy ---------- */
+const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'],TOP='julebingo-dk/v2/';
+function pub(topic,obj,retain){const m=JSON.stringify(obj);for(const c of clients)if(c.connected)c.publish(topic,m,{qos:1,retain:!!retain})}
+function updOk(){const ok=clients.some(c=>c.connected);if(ok!==roomOk){roomOk=ok;render()}}
+function mq(onConnect,onMsg){
+  if(!window.mqtt){note('Spillet kunne ikke indlæse sin forbindelse. Tjek internettet og genindlæs siden.');return}
+  clients=BROKERS.map(u=>{
+    const c=mqtt.connect(u,{clientId:'jb_'+Math.random().toString(36).slice(2,12),clean:true,reconnectPeriod:3000,connectTimeout:10000,keepalive:30});
+    c.on('connect',()=>{onConnect(c);updOk()});
+    c.on('close',updOk);c.on('offline',updOk);c.on('error',()=>{});
+    c.on('message',(t,m)=>{let d;try{d=JSON.parse(m.toString())}catch(e){return}if(d&&typeof d==='object')onMsg(t,d)});
+    return c;
+  });
+}
 function startHost(){
-  if(noPeer())return;
-  peer=new Peer(PREFIX+code,{debug:0});
-  peer.on('open',()=>{roomOk=true;note('');render()});
-  peer.on('connection',c=>{
-    c.on('open',()=>{conns.set(c,null);try{c.send({type:'state',S})}catch(e){}});
-    c.on('data',d=>{if(d&&d.type==='p'&&d.data&&typeof d.data==='object'){conns.set(c,d.data);hostSync()}});
-    c.on('close',()=>{conns.delete(c);hostSync()});
-    c.on('error',()=>{conns.delete(c)});
-  });
-  peer.on('disconnected',()=>{roomOk=false;render();setTimeout(()=>{if(peer&&!peer.destroyed&&peer.disconnected)peer.reconnect()},2000)});
-  peer.on('error',e=>{
-    if(e.type==='unavailable-id'){note('Genopretter spillet efter genindlæsning… (kan tage op til et minut)');peer.destroy();setTimeout(startHost,4000)}
-    else if(NETERR.includes(e.type)){roomOk=false;render()}
-  });
+  const pt=TOP+code+'/p/';
+  mq(c=>{c.subscribe(pt+'+',{qos:1});seq=Math.max(Date.now(),seq+1);c.publish(TOP+code+'/state',JSON.stringify({seq,S}),{qos:1,retain:true})},
+    (t,d)=>{if(!t.startsWith(pt))return;const id=t.slice(pt.length);if(d.pid!==id)return;pres.set(id,d);hostSync()});
 }
-let rt=0;
-function retry(){clearTimeout(rt);rt=setTimeout(()=>{if(!peer||peer.destroyed)return;if(peer.disconnected)peer.reconnect();else if(peer.open)connect()},3000)}
 function startPlayer(){
-  if(noPeer())return;
-  peer=new Peer({debug:0});
-  peer.on('open',connect);
-  peer.on('disconnected',()=>{roomOk=false;render();retry()});
-  peer.on('error',e=>{
-    roomOk=false;
-    if(e.type==='peer-unavailable'&&!loaded)note('Fandt ikke noget åbent spil med koden '+code+'. Tjek koden, eller vent til værten har åbnet spillet. Siden prøver igen.');
-    render();retry();
-  });
-}
-function connect(){
-  if(conn&&conn.open)return;
-  try{conn&&conn.close()}catch(e){}
-  conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});
-  conn.on('open',()=>{roomOk=true;note('');pushPresence();render()});
-  conn.on('data',d=>{
-    if(!d||d.type!=='state'||!d.S||typeof d.S!=='object')return;
-    S=d.S;loaded=true;
-    if(S.kicked&&S.kicked[pid]&&me.joined){me.joined=false;lsSet('jb.joined.'+pid,false);pushPresence()}
-    render();
-  });
-  conn.on('close',()=>{roomOk=false;render();retry()});
-  conn.on('error',()=>{roomOk=false;render();retry()});
+  const st=TOP+code+'/state';
+  mq(c=>{c.subscribe(st,{qos:1});if(myP.pid)c.publish(TOP+code+'/p/'+pid,JSON.stringify(myP),{qos:1,retain:true})},
+    (t,d)=>{
+      if(t!==st||typeof d.seq!=='number'||d.seq<=lastSeq||!d.S||typeof d.S!=='object')return;
+      lastSeq=d.seq;S=d.S;loaded=true;note('');
+      if(S.kicked&&S.kicked[pid]&&me.joined){me.joined=false;lsSet('jb.joined.'+pid,false);pushPresence()}
+      render();
+    });
+  clearTimeout(wd);wd=setTimeout(()=>{if(!loaded)note(roomOk?'Fandt ikke noget spil med koden '+code+'. Tjek koden, og at værten har spillet åbent. Siden venter videre.':'Kan ikke få forbindelse til spilserveren. Tjek internettet. Siden prøver igen.')},10000);
 }
 
 function boot(){
   const h=decodeURIComponent(location.hash.slice(1)).trim().toUpperCase();
-  if(peer){try{peer.destroy()}catch(e){}peer=null}conn=null;conns=new Map();localP=null;loaded=false;S=null;roomOk=false;note('');
+  clients.forEach(c=>{try{c.end(true)}catch(e){}});clients=[];pres=new Map();localP=null;lastSeq=-1;editing=false;loaded=false;S=null;roomOk=false;note('');
   if(h==='VAERT'&&lsGet('jb.hostCode','')){
     mode='host';isHost=true;view='host';code=lsGet('jb.hostCode','');
     S=lsGet('jb.host.'+code,null);
