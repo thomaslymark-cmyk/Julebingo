@@ -74,6 +74,9 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){.cell,.song{transition:background .15s,transform .1s}.cell:active,.song:active{transform:scale(.97)}}
 @media(prefers-reduced-motion:reduce){.cell.new{animation:none}}
+#pop{position:fixed;left:50%;top:40%;z-index:10;width:min(86vw,420px);background:var(--gold);color:#2b2100;text-align:center;border-radius:22px;padding:22px 18px;font-weight:800;font-size:20px;box-shadow:0 10px 0 #b88a1d,0 20px 60px rgba(0,0,0,.5);pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.6);transition:opacity .25s,transform .35s cubic-bezier(.2,1.6,.4,1)}
+#pop.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#pop .big{display:block;font:400 clamp(48px,16vw,76px)/1 "Lilita One",sans-serif;color:var(--red)}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:9}
 </style>
 </head>
@@ -131,6 +134,7 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
   </section>
   <p class="small muted" style="text-align:center;margin-top:28px">Skal I spille live med en vært? <a href="./" style="color:var(--gold)">Gå til live-julebingo</a></p>
 </main>
+<div id="pop" role="status" aria-live="assertive"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
 
 <script type="text/plain" id="defsongs">
@@ -208,7 +212,6 @@ function render(){
   let st='';
   if(playing){
     st+='<div class="prizes">'+[1,2,3].map(l=>'<div class="prize'+(rows>=l?' got':'')+'">'+LV[l]+'<b>'+(rows>=l?'Bingo!':needFor(l)+' mangler')+'</b></div>').join('')+'</div>';
-    if(rows>0)st+='<div class="banner win"><span class="big">BINGO!</span>Du har '+(rows===3?'fuld plade! 🎄':rows===2?'2 rækker. Råb højt! 🎉':'1 række. Råb højt! 🎉')+'</div>';
     if(played.length){const last=played[played.length-1];st+='<div class="last"><div class="small" style="font-weight:800">Sidst spillet'+(mine.has(last)?' · på din plade ✓':'')+'</div><div class="t">'+esc(last)+'</div></div>'}
     else st+='<div class="banner info">Spillet er i gang. Tryk på sangene herunder, når de bliver spillet, eller direkte på din plade.</div>';
   }
@@ -236,7 +239,7 @@ function togglePlayed(s){
   if(i>=0)played.splice(i,1);else{played.push(s);if(card.includes(s))fresh=s}
   saveAll();render();
   const after=rowsDone();
-  if(after>before){celebrate();try{navigator.vibrate&&navigator.vibrate([120,60,120,60,240])}catch(e){}}
+  if(after>before){popup(after);celebrate();try{navigator.vibrate&&navigator.vibrate([120,60,120,60,240])}catch(e){}}
   else if(fresh){try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}}
 }
 
@@ -266,6 +269,10 @@ $('#name').value=name;
 $('#name').addEventListener('input',()=>{name=$('#name').value;put('name',name);render()});
 $('#songText').value=songs.join('\n');
 
+/* bingo popup, shown each time a new prize is reached, gone after a few seconds */
+let popT=0;
+function popup(rows){const el=$('#pop');el.innerHTML='<span class="big">BINGO!</span>'+(rows===3?'Fuld plade! 🎄':rows===2?'2 rækker! Råb højt! 🎉':'1 række! Råb højt! 🎉');
+  el.classList.add('show');clearTimeout(popT);popT=setTimeout(()=>el.classList.remove('show'),3500)}
 /* confetti */
 function celebrate(){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
