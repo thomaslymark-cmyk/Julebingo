@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d7263d">
+<title>Julebingo · Min plade</title>
+<meta name="description" content="Digital julebingoplade til mobilen. Fyld pladen med 15 julesange, tryk på sangene når de bliver spillet, og pladen viser selv når du har bingo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d3326;--bg2:#124434;--ink:#f4f7f2;--mute:#b9cfc4;--red:#d7263d;--gold:#f2c14e;--green:#1f9d55;--tink:#15261f;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh;
+background-image:radial-gradient(circle at 12% 18%,rgba(255,255,255,.10) 0 2px,transparent 3px),radial-gradient(circle at 78% 8%,rgba(255,255,255,.08) 0 2px,transparent 3px),radial-gradient(circle at 46% 64%,rgba(255,255,255,.06) 0 1.5px,transparent 2.5px);background-size:180px 180px,240px 240px,130px 130px}
+h1,h2,h3{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,6vw,44px)}h2{font-size:24px;margin-bottom:8px}h3{font-size:20px;margin-bottom:8px}
+.top{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px max(14px,calc(50% - 360px));padding-top:max(12px,env(safe-area-inset-top));background:var(--red);box-shadow:0 4px 0 #9e1529}
+.pill{background:rgba(0,0,0,.25);border-radius:99px;padding:4px 12px;font-weight:800;font-size:14px;white-space:nowrap}
+main{max-width:720px;margin:0 auto;padding:16px 12px 80px}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:16px}
+.muted{color:var(--mute)}.small{font-size:14px}
+label{display:block;font-weight:800;margin:0 0 6px}
+input,textarea{width:100%;font:16px Nunito,sans-serif;color:var(--tink);background:#fff;border:2px solid transparent;border-radius:10px;padding:10px 12px}
+textarea{min-height:240px;resize:vertical;line-height:1.4}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:0;font:800 16px Nunito,sans-serif;cursor:pointer;background:#fff;color:var(--tink)}
+.btn.red{background:var(--red);color:#fff;box-shadow:0 3px 0 #9e1529}
+.btn.gold{background:var(--gold);color:#2b2100;box-shadow:0 3px 0 #b88a1d}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.btn.wide{width:100%;min-height:56px;font-size:19px}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* card */
+.card{background:#fbfdf8;color:var(--tink);border-radius:18px;padding:10px;box-shadow:0 8px 0 rgba(0,0,0,.25);border:5px solid var(--red)}
+.cardhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 4px 8px}
+.cardhead h2{color:var(--red);margin:0;font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;background:var(--red);border:3px solid var(--red);border-radius:12px;overflow:hidden}
+.brow{display:contents}
+.cell{position:relative;min-height:84px;background:#f4f8f1;border:0;padding:6px 3px;font:800 13px/1.15 Nunito,sans-serif;color:var(--tink);text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}
+.cell small{font-weight:600;font-size:11px;color:#4f6158}
+.cell.empty{background:repeating-linear-gradient(45deg,#eef4ec 0 8px,#e3ebe0 8px 16px);color:#7a8a82}
+.cell.on{background:var(--green);color:#fff}.cell.on small{color:#d8f5e3}
+.cell.on::after{content:"✓";position:absolute;top:2px;right:4px;font-size:13px}
+.cell.pick{background:#fff3cf}
+.brow.done .cell{box-shadow:inset 0 0 0 3px var(--gold)}
+.cell.new{animation:pop .5s}
+@keyframes pop{40%{transform:scale(1.12)}}
+@media(min-width:560px){.cell{min-height:100px;font-size:15px;padding:8px 6px}.cell small{font-size:13px}}
+/* status */
+.prizes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.prize{border-radius:12px;padding:8px 6px;text-align:center;background:rgba(255,255,255,.08);font-weight:800;font-size:14px;line-height:1.2}
+.prize b{display:block;font:400 20px "Lilita One",sans-serif;margin-top:2px}
+.prize.got{background:var(--gold);color:#2b2100}
+.banner{border-radius:16px;padding:14px 16px;font-weight:800;font-size:18px;margin-top:14px}
+.banner.win{background:var(--gold);color:#2b2100;text-align:center}
+.banner.win .big{font:400 clamp(36px,10vw,56px)/1 "Lilita One",sans-serif;color:var(--red);display:block}
+.banner.info{background:rgba(255,255,255,.08)}
+/* songs */
+.songs{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.song{width:100%;min-height:52px;border-radius:12px;border:2px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);padding:8px 12px;font:600 15px/1.25 Nunito,sans-serif;text-align:left;cursor:pointer;display:flex;gap:10px;align-items:center}
+.song .n{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);font-size:13px;font-weight:800}
+.song .t{flex:1}
+.song .mine{flex:none;font-size:12px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--gold);color:#2b2100}
+.song.on{background:var(--red);border-color:var(--red)}.song.on .n{background:#fff;color:var(--red)}
+.song.sel{background:var(--gold);border-color:var(--gold);color:#2b2100}.song.sel .n{background:#2b2100;color:var(--gold)}
+.last{background:var(--gold);color:#2b2100;border-radius:14px;padding:10px 14px;margin-top:14px}
+.last .t{font:400 22px/1.1 "Lilita One",sans-serif}
+.sticky{position:sticky;top:0;z-index:2;background:var(--bg2);padding-bottom:4px}
+.tabs{display:flex;gap:6px;background:rgba(0,0,0,.2);padding:4px;border-radius:12px;margin-top:10px}
+.tabs button{flex:1;background:transparent;color:#fff;border:0;min-height:40px;border-radius:9px;font:800 14px Nunito,sans-serif;cursor:pointer}
+.tabs button[aria-pressed=true]{background:#fff;color:var(--red)}
+details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){.cell,.song{transition:background .15s,transform .1s}.cell:active,.song:active{transform:scale(.97)}}
+@media(prefers-reduced-motion:reduce){.cell.new{animation:none}}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:9}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Julebingo</h1>
+  <span class="pill" id="pill">Min plade</span>
+</header>
+<main>
+  <section id="setup">
+    <div class="panel" style="margin-top:0">
+      <h2>Lav din bingoplade</h2>
+      <p class="muted small" style="margin:0 0 12px">Du behøver ikke at være med i et live spil. Fyld pladen med 15 julesange, og tryk på sangene, når de bliver spillet. Pladen holder styr på resten og siger til, når du har bingo.</p>
+      <label for="name">Dit navn (valgfrit)</label>
+      <input id="name" maxlength="30" autocomplete="nickname" placeholder="Fx Mette">
+    </div>
+  </section>
+
+  <div style="margin-top:16px"><div class="card" id="card"></div></div>
+  <div id="status"></div>
+
+  <section id="pickArea">
+    <div class="panel">
+      <div class="row"><button class="btn gold" id="shuffle">Bland tilfældigt</button><button class="btn ghost" id="clear">Ryd pladen</button></div>
+      <button class="btn red wide" id="start" style="margin-top:12px">Start spillet</button>
+      <p class="small muted" id="startMsg" style="margin:8px 0 0"></p>
+    </div>
+    <div class="panel">
+      <h3>Vælg dine sange</h3>
+      <p class="muted small" style="margin:0">Tryk på en sang for at sætte den på pladen. Tryk igen for at fjerne den.</p>
+      <ul class="songs" id="pickList"></ul>
+      <details style="margin-top:14px">
+        <summary>Ret sanglisten</summary>
+        <p class="muted small" style="margin-top:0">Én sang pr. linje. Skriv gerne “Titel – Kunstner”. Brug den samme liste, som der bliver spillet fra.</p>
+        <textarea id="songText" spellcheck="false" aria-label="Sangliste"></textarea>
+        <div class="row" style="margin-top:10px"><button class="btn gold" id="saveSongs">Gem sangliste</button><button class="btn ghost" id="defSongs">Brug standardlisten</button><span id="songMsg" class="small muted"></span></div>
+      </details>
+    </div>
+  </section>
+
+  <section id="playArea" hidden>
+    <div class="panel">
+      <div class="sticky">
+        <h3>Hvilken sang spiller nu?</h3>
+        <input id="search" type="search" placeholder="Søg efter en sang" aria-label="Søg efter en sang" autocomplete="off">
+        <div class="tabs" role="group" aria-label="Vis"><button data-f="all" aria-pressed="true">Alle</button><button data-f="mine" aria-pressed="false">Mine sange</button><button data-f="played" aria-pressed="false">Spillet</button></div>
+      </div>
+      <p class="muted small" style="margin:10px 0 0">Tryk på sangen, når den bliver spillet. Er den på din plade, bliver den krydset af med det samme. Tryk igen for at fortryde.</p>
+      <ul class="songs" id="playList"></ul>
+    </div>
+    <div class="panel">
+      <h3>Når I er færdige</h3>
+      <div class="row"><button class="btn gold" id="newRound">Ny runde med samme plade</button><button class="btn ghost" id="newCard">Lav en ny plade</button></div>
+    </div>
+  </section>
+  <p class="small muted" style="text-align:center;margin-top:28px">Skal I spille live med en vært? <a href="./" style="color:var(--gold)">Gå til live-julebingo</a></p>
+</main>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script type="text/plain" id="defsongs">
+All I Want for Christmas Is You – Mariah Carey
+Last Christmas – Wham!
+Jingle Bell Rock – Bobby Helms
+Rockin' Around the Christmas Tree – Brenda Lee
+Driving Home for Christmas – Chris Rea
+Fairytale of New York – The Pogues
+Do They Know It's Christmas? – Band Aid
+Feliz Navidad – José Feliciano
+It's Beginning to Look a Lot Like Christmas – Michael Bublé
+Let It Snow! Let It Snow! Let It Snow! – Dean Martin
+Santa Claus Is Coming to Town – Bruce Springsteen
+Wonderful Christmastime – Paul McCartney
+Happy Xmas (War Is Over) – John Lennon
+Merry Christmas Everyone – Shakin' Stevens
+Step Into Christmas – Elton John
+Thank God It's Christmas – Queen
+White Christmas – Bing Crosby
+Underneath the Tree – Kelly Clarkson
+Santa Tell Me – Ariana Grande
+Mistletoe – Justin Bieber
+Christmas Lights – Coldplay
+Last Christmas – Taylor Swift
+Merry Xmas Everybody – Slade
+I Wish It Could Be Christmas Everyday – Wizzard
+Sleigh Ride – The Ronettes
+Jul på Vesterbro
+Jul' det' cool – MC Einar
+Nu' det jul igen
+Rudolf med den røde tud
+Højt fra træets grønne top
+</script>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=15,COLS=5,LV=['','1 række','2 rækker','Fuld plade'];
+const DEF=$('#defsongs').textContent.split('\n').map(s=>s.trim()).filter(Boolean);
+const K='jbsolo.';
+const get=(k,d)=>{try{const v=localStorage.getItem(K+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(K+k,JSON.stringify(v))}catch(e){}};
+const split=t=>{const i=t.indexOf(' – ');return i>0?[t.slice(0,i),t.slice(i+3)]:[t,'']};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+
+let songs=get('songs',DEF),card=get('card',[]),played=get('played',[]),playing=get('playing',false),name=get('name','');
+let filter='all',fresh=null;
+const saveAll=()=>{put('songs',songs);put('card',card);put('played',played);put('playing',playing);put('name',name)};
+
+function rowsDone(){const p=new Set(played);let n=0;for(let r=0;r<3;r++){const row=card.slice(r*COLS,r*COLS+COLS);if(row.length===COLS&&row.every(s=>p.has(s)))n++}return n}
+
+function render(){
+  const p=new Set(played),mine=new Set(card),rows=playing?rowsDone():0;
+  $('#setup').hidden=playing;$('#pickArea').hidden=playing;$('#playArea').hidden=!playing;
+  $('#pill').textContent=playing?played.length+' sange spillet':card.length+' af '+N+' sange';
+  // card
+  const hits=card.filter(s=>p.has(s)).length;
+  let c='<div class="cardhead"><h2>'+esc(name.trim()||'Min plade')+'</h2><span class="small">'+(playing?hits+' af '+N+' krydset af':card.length+' af '+N+' sange')+'</span></div><div class="board">';
+  for(let r=0;r<3;r++){
+    let done=playing;const cells=[];
+    for(let k=0;k<COLS;k++){
+      const i=r*COLS+k,s=card[i];
+      if(!s){done=false;cells.push('<div class="cell empty">'+(playing?'':'Tom')+'</div>');continue}
+      const on=playing&&p.has(s);if(!on)done=false;
+      const [t,a]=split(s);
+      cells.push('<button class="cell'+(on?' on':'')+(!playing?' pick':'')+(fresh===s?' new':'')+'" data-c="'+i+'" aria-pressed="'+on+'" aria-label="'+esc(s)+(playing?(on?', spillet':', ikke spillet endnu'):', tryk for at fjerne')+'">'+esc(t)+(a?'<small>'+esc(a)+'</small>':'')+'</button>');
+    }
+    c+='<div class="brow'+(done?' done':'')+'">'+cells.join('')+'</div>';
+  }
+  $('#card').innerHTML=c+'</div>';
+  // status
+  let st='';
+  if(playing){
+    st+='<div class="prizes">'+[1,2,3].map(l=>'<div class="prize'+(rows>=l?' got':'')+'">'+LV[l]+'<b>'+(rows>=l?'Bingo!':needFor(l)+' mangler')+'</b></div>').join('')+'</div>';
+    if(rows>0)st+='<div class="banner win"><span class="big">BINGO!</span>Du har '+(rows===3?'fuld plade! 🎄':rows===2?'2 rækker. Råb højt! 🎉':'1 række. Råb højt! 🎉')+'</div>';
+    if(played.length){const last=played[played.length-1];st+='<div class="last"><div class="small" style="font-weight:800">Sidst spillet'+(mine.has(last)?' · på din plade ✓':'')+'</div><div class="t">'+esc(last)+'</div></div>'}
+    else st+='<div class="banner info">Spillet er i gang. Tryk på sangene herunder, når de bliver spillet, eller direkte på din plade.</div>';
+  }
+  $('#status').innerHTML=st;
+  if(!playing){
+    const ok=card.length===N;
+    $('#start').disabled=!ok;
+    $('#startMsg').textContent=ok?'Pladen er klar.':'Du mangler '+(N-card.length)+' sange. Vælg selv herunder, eller tryk “Bland tilfældigt”.';
+    $('#pickList').innerHTML=songs.map((s,i)=>{const on=mine.has(s);return '<li><button class="song'+(on?' sel':'')+'" data-pick="'+i+'" aria-pressed="'+on+'"><span class="n">'+(on?'✓':'')+'</span><span class="t">'+esc(s)+'</span></button></li>'}).join('');
+  }else renderPlayList();
+  fresh=null;
+}
+function rowNeeds(){const p=new Set(played);return [0,1,2].map(r=>card.slice(r*COLS,r*COLS+COLS).filter(s=>!p.has(s)).length)}
+function needFor(k){return rowNeeds().sort((a,b)=>a-b).slice(0,k).reduce((a,b)=>a+b,0)}
+
+function renderPlayList(){
+  const p=new Set(played),mine=new Set(card),q=norm($('#search').value.trim());
+  for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-pressed',String(b.dataset.f===filter));
+  const list=songs.map((s,i)=>({s,i})).filter(({s})=>(!q||norm(s).includes(q))&&(filter==='all'||(filter==='mine'&&mine.has(s))||(filter==='played'&&p.has(s))));
+  $('#playList').innerHTML=list.length?list.map(({s,i})=>{const n=played.indexOf(s);return '<li><button class="song'+(n>=0?' on':'')+'" data-play="'+i+'" aria-pressed="'+(n>=0)+'"><span class="n">'+(n>=0?n+1:'')+'</span><span class="t">'+esc(s)+'</span>'+(mine.has(s)?'<span class="mine">På pladen</span>':'')+'</button></li>'}).join(''):'<li class="muted small">Ingen sange her.</li>';
+}
+
+function togglePlayed(s){
+  const before=rowsDone(),i=played.indexOf(s);
+  if(i>=0)played.splice(i,1);else{played.push(s);if(card.includes(s))fresh=s}
+  saveAll();render();
+  const after=rowsDone();
+  if(after>before){celebrate();try{navigator.vibrate&&navigator.vibrate([120,60,120,60,240])}catch(e){}}
+  else if(fresh){try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}}
+}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.pick!=null){const s=songs[+t.dataset.pick];const i=card.indexOf(s);if(i>=0)card.splice(i,1);else if(card.length<N)card.push(s);else{$('#startMsg').textContent='Pladen er fuld. Fjern en sang først ved at trykke på den.';return}saveAll();render();return}
+  if(t.dataset.c!=null){const s=card[+t.dataset.c];if(!s)return;if(playing)togglePlayed(s);else{card.splice(+t.dataset.c,1);saveAll();render()}return}
+  if(t.dataset.play!=null){togglePlayed(songs[+t.dataset.play]);return}
+  if(t.dataset.f){filter=t.dataset.f;renderPlayList();return}
+  switch(t.id){
+    case 'shuffle':{const keep=card.filter(s=>songs.includes(s));card=keep.concat(shuffle(songs.filter(s=>!keep.includes(s))).slice(0,N-keep.length));card=shuffle(card);saveAll();render();break}
+    case 'clear':card=[];saveAll();render();break;
+    case 'start':if(card.length===N){playing=true;played=[];saveAll();render();scrollTo({top:0,behavior:'smooth'})}break;
+    case 'newRound':if(confirmTwice(t,'Ja, nulstil de spillede sange')){played=[];saveAll();render()}break;
+    case 'newCard':if(confirmTwice(t,'Ja, lav en ny plade')){playing=false;played=[];saveAll();render();scrollTo({top:0,behavior:'smooth'})}break;
+    case 'saveSongs':{const seen=new Set();const l=$('#songText').value.split('\n').map(s=>s.replace(/\s+/g,' ').trim().slice(0,80)).filter(s=>s&&!seen.has(s)&&seen.add(s));
+      if(l.length<N){$('#songMsg').textContent='Der skal være mindst '+N+' sange.';return}
+      songs=l;card=card.filter(s=>songs.includes(s));saveAll();render();$('#songMsg').textContent='Gemt ('+l.length+' sange).';break}
+    case 'defSongs':$('#songText').value=DEF.join('\n');$('#songMsg').textContent='Tryk “Gem sangliste” for at bruge den.';break;
+  }
+});
+/* tap once more to confirm, so a stray tap doesn't wipe the round */
+function confirmTwice(btn,txt){if(btn.dataset.armed){delete btn.dataset.armed;btn.textContent=btn.dataset.orig;return true}
+  btn.dataset.orig=btn.textContent;btn.dataset.armed='1';btn.textContent=txt;setTimeout(()=>{if(btn.dataset.armed){delete btn.dataset.armed;btn.textContent=btn.dataset.orig}},4000);return false}
+$('#search').addEventListener('input',renderPlayList);
+$('#name').value=name;
+$('#name').addEventListener('input',()=>{name=$('#name').value;put('name',name);render()});
+$('#songText').value=songs.join('\n');
+
+/* confetti */
+function celebrate(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const cv=$('#confetti'),x=cv.getContext('2d'),W=cv.width=innerWidth,H=cv.height=innerHeight;
+  const cols=['#d7263d','#f2c14e','#1f9d55','#ffffff'];
+  const ps=Array.from({length:140},()=>({x:Math.random()*W,y:-20-Math.random()*H*.5,vx:(Math.random()-.5)*3,vy:2+Math.random()*4,r:Math.random()*6.28,vr:(Math.random()-.5)*.3,c:cols[Math.floor(Math.random()*4)],w:6+Math.random()*6}));
+  const t0=performance.now();
+  (function f(now){x.clearRect(0,0,W,H);for(const p of ps){p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.w/2,-p.w/4,p.w,p.w/2);x.restore()}
+    if(now-t0<3200)requestAnimationFrame(f);else x.clearRect(0,0,W,H)})(t0);
+}
+render();
+}
+</script>
+</body>
+</html>
