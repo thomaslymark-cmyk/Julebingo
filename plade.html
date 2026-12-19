@@ -138,36 +138,68 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
 <canvas id="confetti" aria-hidden="true"></canvas>
 
 <script type="text/plain" id="defsongs">
-All I Want for Christmas Is You – Mariah Carey
-Last Christmas – Wham!
-Jingle Bell Rock – Bobby Helms
-Rockin' Around the Christmas Tree – Brenda Lee
-Driving Home for Christmas – Chris Rea
-Fairytale of New York – The Pogues
-Do They Know It's Christmas? – Band Aid
-Feliz Navidad – José Feliciano
-It's Beginning to Look a Lot Like Christmas – Michael Bublé
-Let It Snow! Let It Snow! Let It Snow! – Dean Martin
-Santa Claus Is Coming to Town – Bruce Springsteen
-Wonderful Christmastime – Paul McCartney
-Happy Xmas (War Is Over) – John Lennon
-Merry Christmas Everyone – Shakin' Stevens
-Step Into Christmas – Elton John
-Thank God It's Christmas – Queen
-White Christmas – Bing Crosby
 Underneath the Tree – Kelly Clarkson
-Santa Tell Me – Ariana Grande
-Mistletoe – Justin Bieber
-Christmas Lights – Coldplay
-Last Christmas – Taylor Swift
-Merry Xmas Everybody – Slade
-I Wish It Could Be Christmas Everyday – Wizzard
 Sleigh Ride – The Ronettes
-Jul på Vesterbro
+All I Want for Christmas Is You – Mariah Carey
+It's Beginning to Look a Lot Like Christmas – Michael Bublé
+Let Love Be Love – S.O.A.P., Christina, Remee & Juice
+Mistletoe – Justin Bieber
+Last Christmas – Wham!
+Driving Home for Christmas – Chris Rea
+Do They Know It's Christmas? – Band Aid
+Merry Christmas Everyone – Shakin' Stevens
+Santa Tell Me – Ariana Grande
+Snowman – Sia
+Winter Wonderland – Tony Bennett
+Rockin' Around the Christmas Tree – Brenda Lee
+Let It Snow! Let It Snow! Let It Snow! – Dean Martin
+Jingle Bell Rock – Bobby Helms
+Feliz Navidad – José Feliciano
+Wonderful Christmastime – Paul McCartney
+Little Saint Nick – The Beach Boys
+My Only Wish (This Year) – Britney Spears
+Shake Up Christmas – Train
+Rudolph the Red-Nosed Reindeer – Dean Martin
+It's Christmas – Jamie Cullum
+It's the Most Wonderful Time of the Year – Andy Williams
+The Christmas Song – Nat King Cole
+Deck the Hall – Nat King Cole
+Jingle Bells – Frank Sinatra
+Jingle Bells (feat. The Puppini Sisters) – Michael Bublé
+Christmas (Baby Please Come Home) – Mariah Carey
 Jul' det' cool – MC Einar
-Nu' det jul igen
-Rudolf med den røde tud
-Højt fra træets grønne top
+Søren Banjomus – Otto Brandenburg
+Jul i Angora – Drengene fra Angora
+Jul på Vesterbro – Anders Matthesen
+Tidsrejsen – Caroline Castell
+It's Hard to Be a Nissemand – De Nattergale
+Jesus & Josefine – Julie & Martin Brygmann
+Guld jul – Gulddreng
+Vi er på vej til dig, julemand – Bamse
+Til juleball i Nisseland – Lille Per
+Den himmelblå – Shu-bi-dua
+Nu er det jul – Nissebanden
+Stjernestøv – Jimmy Jørgensen, Annika Aakjær & Chapper
+Julefeber – Oh Land
+Drømte mig en lille drøm – Dicte
+Når sneen falder – Thomas Helmig & Søs Fenger
+Så' det jul – Kim Larsen
+En rigtig drengejul – Rasmus Bjerg & Citybois
+Risengrød – Nissebanden
+Julehjertets hemmelighed – Malte Ebert
+Alletiders jul – Karen Gardelli
+Cool jul – Pyrus
+Ludvig og julemanden – Søs Fenger
+Koldt udenfor – Page Four
+Kold december – Cisilia & Hasan Shah
+Pagten (Uden hinanden) – Julie Maria
+Lille store verden – Rasmus Seebach
+Der' noget i december – Rasmus Seebach
+Vil du være min i nat – Caroline Henderson
+When Christmas Comes to Town – Matthew Hall & Meagan Moore
+Santa Baby – Eartha Kitt
+Baby, It's Cold Outside – Frank Sinatra & Dorothy Kirsten
+Step Into Christmas – Elton John
 </script>
 
 <script>
@@ -184,6 +216,8 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 
 let songs=get('songs',DEF),card=get('card',[]),played=get('played',[]),playing=get('playing',false),name=get('name','');
+const DEFV='2026-12-19';
+if(!playing&&get('defv','')!==DEFV){songs=DEF;card=card.filter(s=>songs.includes(s));played=[];put('defv',DEFV);put('songs',songs);put('card',card);put('played',played)}
 let filter='all',fresh=null;
 const saveAll=()=>{put('songs',songs);put('card',card);put('played',played);put('playing',playing);put('name',name)};
 
